@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rain Simulation</title>
+    <style>
+        html,
+        body {
+            margin: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #080c12;
+        }
+
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById("canvas");
+        const ctx = canvas.getContext("2d");
+
+        let width;
+        let height;
+        let drops = [];
+        let splashes = [];
+
+        const DROP_COUNT = 900;
+        const GRAVITY = 1800;
+        const WIND = 0;
+
+        let lastTime = performance.now();
+
+        function resize() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            width = window.innerWidth;
+            height = window.innerHeight;
+
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+
+            canvas.style.width = width + "px";
+            canvas.style.height = height + "px";
+
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            createDrops();
+        }
+
+        function random(min, max) {
+            return min + Math.random() * (max - min);
+        }
+
+        function createDrop(initial = false) {
+            const depth = Math.random();
+
+            return {
+                x: random(-100, width + 100),
+                y: initial ? random(-height, height) : random(-100, -20),
+
+                // Larger/faster drops are treated as being closer.
+                speed: 700 + depth * depth * 1100,
+                length: 8 + depth * 22,
+                width: 0.5 + depth * 1.2,
+
+                depth,
+                wind: WIND * (0.35 + depth * 0.65)
+            };
+        }
+
+        function createDrops() {
+            drops = [];
+
+            for (let i = 0; i < DROP_COUNT; i++) {
+                drops.push(createDrop(true));
+            }
+        }
+
+        function createSplash(x, y, size) {
+            splashes.push({
+                x,
+                y,
+                radius: 1,
+                maxRadius: size,
+                life: 0,
+                duration: random(0.08, 0.18)
+            });
+        }
+
+        function update(dt) {
+            for (const drop of drops) {
+                drop.y += drop.speed * dt;
+                drop.x += drop.wind * dt;
+
+                if (drop.y > height) {
+                    if (Math.random() < 0.45 * drop.depth) {
+                        createSplash(
+                            drop.x,
+                            height - 1,
+                            random(2, 6) * drop.depth
+                        );
+                    }
+
+                    Object.assign(drop, createDrop(false));
+                }
+            }
+
+            for (let i = splashes.length - 1; i >= 0; i--) {
+                const splash = splashes[i];
+
+                splash.life += dt;
+                splash.radius =
+                    splash.maxRadius *
+                    (splash.life / splash.duration);
+
+                if (splash.life >= splash.duration) {
+                    splashes.splice(i, 1);
+                }
+            }
+        }
+
+        function drawBackground() {
+            const gradient = ctx.createLinearGradient(0, 0, 0, height);
+
+            gradient.addColorStop(0, "#090e16");
+            gradient.addColorStop(0.55, "#101923");
+            gradient.addColorStop(1, "#18212a");
+
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, width, height);
+
+            // Very subtle distant glow.
+            const glow = ctx.createRadialGradient(
+                width * 0.5,
+                height * 0.55,
+                0,
+                width * 0.5,
+                height * 0.55,
+                height * 0.8
+            );
+
+            glow.addColorStop(0, "rgba(100, 130, 160, 0.07)");
+            glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+            ctx.fillStyle = glow;
+            ctx.fillRect(0, 0, width, height);
+        }
+
+        function drawRain() {
+            ctx.lineCap = "round";
+
+            for (const drop of drops) {
+                const alpha = 0.12 + drop.depth * 0.45;
+
+                ctx.strokeStyle =
+                    `rgba(170, 200, 225, ${alpha})`;
+
+                ctx.lineWidth = drop.width;
+
+                ctx.beginPath();
+                ctx.moveTo(drop.x, drop.y);
+
+                // Wind makes the drops slant.
+                ctx.lineTo(
+                    drop.x - drop.wind * 0.012,
+                    drop.y - drop.length
+                );
+
+                ctx.stroke();
+            }
+        }
+
+        function draw() {
+            drawBackground();
+            drawRain();
+        }
+
+        function frame(now) {
+            // Cap dt so the simulation doesn't explode after
+            // switching tabs or dragging the window around.
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            update(dt);
+            draw();
+
+            requestAnimationFrame(frame);
+        }
+
+        window.addEventListener("resize", resize);
+
+        resize();
+        requestAnimationFrame(frame);
+    </script>
+</body>
+
+</html>
